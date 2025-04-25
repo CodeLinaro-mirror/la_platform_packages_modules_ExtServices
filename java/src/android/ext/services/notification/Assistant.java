@@ -120,6 +120,7 @@ public class Assistant extends NotificationAssistantService {
 
     protected static boolean sUseTcForOtpDetection;
     protected static boolean sMergeSystemAdjustmentsWithSmartSuggestions;
+    protected static boolean sUseTcStaticLibForOtpDetection;
 
     private static final int EVENT_NOTIFICATION_ENQUEUED =
             NOTIFICATION_ASSISTANT_EVENT_REPORTED__EVENT_TYPE__NOTIFICATION_ENQUEUED;
@@ -149,6 +150,7 @@ public class Assistant extends NotificationAssistantService {
         sUseTcForOtpDetection = useTcForOtpDetection();
         sMergeSystemAdjustmentsWithSmartSuggestions = mergeSystemAdjustmentsWithSmartSuggestions();
         mIsLowRamDevice = getSystemService(ActivityManager.class).isLowRamDevice();
+        sUseTcStaticLibForOtpDetection = useTcStaticLibForOtpDetection();
         mIsWatch = mPm.hasSystemFeature(FEATURE_WATCH);
 
         TextClassificationManager tcm = getSystemService(TextClassificationManager.class);
@@ -187,14 +189,14 @@ public class Assistant extends NotificationAssistantService {
             reportEvent(EVENT_NOTIFICATION_ENQUEUED);
         }
 
-        if (!sUseTcForOtpDetection) {
+        if (!sUseTcForOtpDetection && !sUseTcStaticLibForOtpDetection) {
             return onNotificationEnqueuedLegacy(sbn);
         }
         reportEvent(EVENT_TC_FOR_OTP_DETECTION_ENABLED);
 
         // Ignoring the result of the future
         Future<?> ignored = mMachineLearningExecutor.submit(() -> {
-            final boolean checkForOtp = SdkLevel.isAtLeastB()
+            final boolean checkForOtp = SdkLevel.isAtLeastV()
                     && Objects.equals(sbn.getPackageName(), mSmsHelper.getDefaultSmsPackage())
                     && NotificationOtpDetectionHelper.shouldCheckForOtp(sbn.getNotification());
 
@@ -294,7 +296,8 @@ public class Assistant extends NotificationAssistantService {
 
     @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
     private boolean containsOtp(@NonNull StatusBarNotification sbn) {
-        String suffix = mTc != null && sUseTcForOtpDetection ? "_TcForOtp" : "_RegexWithTc";
+        String suffix = mTc != null && (sUseTcForOtpDetection || sUseTcStaticLibForOtpDetection)
+                ? "_TcForOtp" : "_RegexWithTc";
         Trace.beginSection(TAG + suffix);
         try {
             return NotificationOtpDetectionHelper.containsOtp(
@@ -534,6 +537,11 @@ public class Assistant extends NotificationAssistantService {
     protected static boolean mergeSystemAdjustmentsWithSmartSuggestions() {
         return SdkLevel.isAtLeastB()
                 && Flags.mergeSystemAdjustmentsWithSmartSuggestions();
+    }
+
+    protected static boolean useTcStaticLibForOtpDetection() {
+        return Build.VERSION.SDK_INT == Build.VERSION_CODES.VANILLA_ICE_CREAM
+                && Flags.otpDetectionViaTcStaticLibraryEnabled();
     }
 
     @VisibleForTesting
