@@ -8,8 +8,8 @@ flag {
     bug: "388899782"
 }
 flag {
-    name: "merge_system_adjustments_for_notifications"
-    namespace: "permissions"
+    name: "merge_system_adjustments_with_smart_suggestions"
+    namespace: "personal_context"
     description: "Enable merging of adjustments from Assistant's NAS implementation"
     bug: "460432168"
 }

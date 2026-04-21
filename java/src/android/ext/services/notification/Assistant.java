@@ -119,7 +119,7 @@ public class Assistant extends NotificationAssistantService {
     protected TextClassifier mTc;
 
     protected static boolean sUseTcForOtpDetection;
-    protected static boolean sMergeSystemAdjustmentsForNotifications;
+    protected static boolean sMergeSystemAdjustmentsWithSmartSuggestions;
 
     private static final int EVENT_NOTIFICATION_ENQUEUED =
             NOTIFICATION_ASSISTANT_EVENT_REPORTED__EVENT_TYPE__NOTIFICATION_ENQUEUED;
@@ -147,7 +147,7 @@ public class Assistant extends NotificationAssistantService {
         mSmsHelper = new SmsHelper(this);
         mSmsHelper.initialize();
         sUseTcForOtpDetection = useTcForOtpDetection();
-        sMergeSystemAdjustmentsForNotifications = mergeSystemAdjustmentsForNotifications();
+        sMergeSystemAdjustmentsWithSmartSuggestions = mergeSystemAdjustmentsWithSmartSuggestions();
         mIsLowRamDevice = getSystemService(ActivityManager.class).isLowRamDevice();
         mIsWatch = mPm.hasSystemFeature(FEATURE_WATCH);
 
@@ -212,7 +212,7 @@ public class Assistant extends NotificationAssistantService {
             }
 
             SmartSuggestions suggestions = getSmartSuggestion(sbn);
-            if (sMergeSystemAdjustmentsForNotifications) {
+            if (sMergeSystemAdjustmentsWithSmartSuggestions) {
                 mLocalContextualActions.put(sbn.getKey(), suggestions.getActions());
                 mLocalContextualReplies.put(sbn.getKey(), suggestions.getReplies());
                 adjustNotificationIfNotNull(mergeSuggestions(sbn.getKey(), sbn));
@@ -370,7 +370,7 @@ public class Assistant extends NotificationAssistantService {
             }
 
             mLiveNotifications.remove(sbn.getKey());
-            if (sMergeSystemAdjustmentsForNotifications) {
+            if (sMergeSystemAdjustmentsWithSmartSuggestions) {
                 mLocalContextualReplies.remove(sbn.getKey());
                 mLocalContextualActions.remove(sbn.getKey());
                 mSystemContextualReplies.remove(sbn.getKey());
@@ -384,7 +384,7 @@ public class Assistant extends NotificationAssistantService {
 
     @Override
     public void onSystemAdjustmentsReceived(@NonNull List<Adjustment> requestedAdjustments) {
-        if (!sMergeSystemAdjustmentsForNotifications) {
+        if (!sMergeSystemAdjustmentsWithSmartSuggestions) {
             return;
         }
         for (Adjustment requestedAdjustment : requestedAdjustments) {
@@ -531,9 +531,9 @@ public class Assistant extends NotificationAssistantService {
     }
 
     @VisibleForTesting
-    protected static boolean mergeSystemAdjustmentsForNotifications() {
+    protected static boolean mergeSystemAdjustmentsWithSmartSuggestions() {
         return SdkLevel.isAtLeastB()
-                && Flags.mergeSystemAdjustmentsForNotifications();
+                && Flags.mergeSystemAdjustmentsWithSmartSuggestions();
     }
 
     @VisibleForTesting

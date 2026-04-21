@@ -373,7 +373,7 @@ class AssistantTest {
     fun onSystemAdjustmentsReceived_mergesExistingAdjustment() {
         assumeTrue(SdkLevel.isAtLeastB())
         Assistant.sUseTcForOtpDetection = true
-        Assistant.sMergeSystemAdjustmentsForNotifications = true
+        Assistant.sMergeSystemAdjustmentsWithSmartSuggestions = true
         val sbn = createSbn(TEXT_WITH_OTP)
         val systemSmartActions: ArrayList<Notification.Action> = arrayListOf(createAction("system"))
         val systemSmartReplies: ArrayList<CharSequence> = arrayListOf("System", "Stuff")
@@ -424,7 +424,7 @@ class AssistantTest {
     fun onNotificationEnqueued_mergesExistingAdjustment() {
         assumeTrue(SdkLevel.isAtLeastB())
         Assistant.sUseTcForOtpDetection = true
-        Assistant.sMergeSystemAdjustmentsForNotifications = true
+        Assistant.sMergeSystemAdjustmentsWithSmartSuggestions = true
         val sbn = createSbn(TEXT_WITH_OTP)
         val systemSmartActions: ArrayList<Notification.Action> = arrayListOf(createAction("system"))
         val systemSmartReplies: ArrayList<CharSequence> = arrayListOf("System", "Stuff")
