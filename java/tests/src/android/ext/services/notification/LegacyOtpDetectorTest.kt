@@ -30,7 +30,7 @@ import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito
 
 @RunWith(AndroidJUnit4::class)
-class LegacyOtpDetectionHelperTest {
+class LegacyOtpDetectorTest {
   private val localeWithRegex = ULocale.ENGLISH
   private val invalidLocale = ULocale.ROOT
 
@@ -321,7 +321,7 @@ class LegacyOtpDetectionHelperTest {
       } else {
         "$text should not match"
       }
-    @Suppress("DEPRECATION") // This is mean to test the older class
+    @Suppress("DEPRECATION") // This is meant to test the older class
     val actual = LegacyOtpDetector.containsOtp(text, checkForFalsePositives, textClassifier, null)
     addResult(expected = expected, actual, failureMessage)
   }

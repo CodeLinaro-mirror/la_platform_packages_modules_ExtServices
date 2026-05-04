@@ -95,11 +95,19 @@ class AssistantTest {
         assistant.mIsWatch = false
         assistant.mIsLowRamDevice = false
         Assistant.sUseTcForOtpDetection = false
+        Assistant.sUseTcStaticLibForOtpDetection = false
+
+        doReturn(TextLanguage.Builder().putLocale(ULocale.ENGLISH, 0.9f).build())
+            .whenKt(mockTc).detectLanguage(any())
+        doReturn(TextLinks.Builder("")
+            .addLink(0, 0, ImmutableMap.of("otp", 1f)).build())
+            .whenKt(mockTc).generateLinks(any())
     }
 
     @After
     fun reset() {
         Assistant.sUseTcForOtpDetection = Assistant.useTcForOtpDetection()
+        Assistant.sUseTcStaticLibForOtpDetection = Assistant.useTcStaticLibForOtpDetection()
     }
 
     @Test
@@ -116,9 +124,6 @@ class AssistantTest {
     @Test
     fun onNotificationEnqueued_callsTextClassifierForOtpAndSuggestions() {
         val sbn = createSbn(TEXT_WITH_OTP)
-        doReturn(TextLanguage.Builder().putLocale(ULocale.ENGLISH, 0.9f).build())
-            .whenKt(mockTc)
-            .detectLanguage(any())
         assistant.onNotificationEnqueued(sbn, NotificationChannel("0", "", IMPORTANCE_DEFAULT))
         Thread.sleep(EXECUTOR_AWAIT_TIME)
         verify(mockTc, atLeastOnce()).detectLanguage(any())
@@ -139,9 +144,6 @@ class AssistantTest {
     @Test
     fun onNotificationEnqueued_usesBothRegexAndTc() {
         val sbn = createSbn(TEXT_WITH_OTP)
-        doReturn(TextLanguage.Builder().putLocale(ULocale.ENGLISH, 0.9f).build())
-            .whenKt(mockTc)
-            .detectLanguage(any())
         val directReturn =
             assistant.onNotificationEnqueued(sbn, NotificationChannel("0", "", IMPORTANCE_DEFAULT))
         // Expect an adjustment to be returned, due to regex
@@ -176,8 +178,6 @@ class AssistantTest {
     fun onNotificationEnqueued_doesntUseTcIfWatch() {
         val sbn = createSbn(TEXT_WITH_OTP)
         assistant.mIsWatch = true
-        // Empty list of detected languages means that the notification language didn't match
-        doReturn(TextLanguage.Builder().build()).whenKt(mockTc).detectLanguage(any())
         assistant.onNotificationEnqueued(sbn, NotificationChannel("0", "", IMPORTANCE_DEFAULT))
         Thread.sleep(EXECUTOR_AWAIT_TIME)
         verify(mockTc, never()).generateLinks(any())
@@ -190,8 +190,6 @@ class AssistantTest {
     fun onNotificationEnqueued_doesntUseTcIfLowRamDevice() {
         val sbn = createSbn(TEXT_WITH_OTP)
         assistant.mIsLowRamDevice = true
-        // Empty list of detected languages means that the notification language didn't match
-        doReturn(TextLanguage.Builder().build()).whenKt(mockTc).detectLanguage(any())
         assistant.onNotificationEnqueued(sbn, NotificationChannel("0", "", IMPORTANCE_DEFAULT))
         Thread.sleep(EXECUTOR_AWAIT_TIME)
         verify(mockTc, never()).generateLinks(any())
@@ -275,9 +273,6 @@ class AssistantTest {
         assumeTrue(SdkLevel.isAtLeastB())
         Assistant.sUseTcForOtpDetection = true
         val sbn = createSbn(TEXT_WITH_OTP)
-        doReturn(TextLinks.Builder("").addLink(0, 0, ImmutableMap.of("otp", 1f)).build())
-            .whenKt(mockTc)
-            .generateLinks(any())
         assistant.onNotificationEnqueued(sbn, NotificationChannel("0", "", IMPORTANCE_DEFAULT))
 
         Thread.sleep(EXECUTOR_AWAIT_TIME)
@@ -319,10 +314,60 @@ class AssistantTest {
     }
 
     @Test
+    fun onNotificationEnqueued_callsTcStaticLibForOtpDetection() {
+        assumeTrue(SdkLevel.isAtLeastV())
+        Assistant.sUseTcStaticLibForOtpDetection = true
+        val sbn = createSbn(TEXT_WITH_OTP)
+        assistant.onNotificationEnqueued(sbn, NotificationChannel("0", "", IMPORTANCE_DEFAULT))
+
+        Thread.sleep(EXECUTOR_AWAIT_TIME)
+
+        verify(
+            assistant.mSmartSuggestionsHelper,
+            timeout(MOKITO_VERIFY_TIMEOUT).times(1)
+        ).onNotificationEnqueued(eq(sbn))
+        // Verify the OTP detection is not called thru TextClassifier binder call
+        verify(mockTc, never()).generateLinks(any())
+        verify(
+            assistant,
+            times(1)
+        ).reportEvent(ExtServicesStatsLog.NOTIFICATION_ASSISTANT_EVENT_REPORTED__EVENT_TYPE__TC_FOR_OTP_DETECTION_ENABLED)
+        verify(
+            assistant,
+            times(1)
+        ).reportEvent(ExtServicesStatsLog.NOTIFICATION_ASSISTANT_EVENT_REPORTED__EVENT_TYPE__NOTIFICATION_ENQUEUED)
+
+        // Adjustment upon OTP detection
+        verify(assistant, times(1)).createNotificationAdjustment(
+            any(),
+            isNull(),
+            isNull(),
+            eq(true)
+        )
+
+        // OTP_CHECKED is logged only in the non-legacy path, so this verification ensures LegacyOtpDetector was not used.
+        verify(
+            assistant,
+            times(1)
+        ).reportEvent(ExtServicesStatsLog.NOTIFICATION_ASSISTANT_EVENT_REPORTED__EVENT_TYPE__OTP_CHECKED)
+        verify(
+            assistant,
+            times(1)
+        ).reportEvent(ExtServicesStatsLog.NOTIFICATION_ASSISTANT_EVENT_REPORTED__EVENT_TYPE__OTP_DETECTED)
+
+        // Adjustment for smart suggestion
+        verify(assistant).createNotificationAdjustment(
+            any(),
+            eq(ArrayList<Notification.Action>()), eq(ArrayList<CharSequence>()), eq(null)
+        )
+    }
+
+    @Test
     fun onNotificationEnqueued_noAdjustmentForNonOtp() {
         assumeTrue(SdkLevel.isAtLeastB())
         Assistant.sUseTcForOtpDetection = true
         val sbn = createSbn(TEXT_WITH_NO_OTP)
+        // non-otp text does not produce a link
         doReturn(TextLinks.Builder("").build()).whenKt(mockTc).generateLinks(any())
         assistant.onNotificationEnqueued(sbn, NotificationChannel("0", "", IMPORTANCE_DEFAULT))
         Thread.sleep(EXECUTOR_AWAIT_TIME)
@@ -347,9 +392,6 @@ class AssistantTest {
         Assistant.sUseTcForOtpDetection = true
         val sbn = createSbn(TEXT_WITH_OTP)
         assistant.mIsWatch = true
-        doReturn(TextLinks.Builder("").addLink(0, 0, ImmutableMap.of("otp", 1f)).build())
-            .whenKt(mockTc)
-            .generateLinks(any())
         assistant.onNotificationEnqueued(sbn, NotificationChannel("0", "", IMPORTANCE_DEFAULT))
         Thread.sleep(EXECUTOR_AWAIT_TIME)
         verify(mockTc, atLeastOnce()).generateLinks(any())
@@ -361,9 +403,6 @@ class AssistantTest {
         Assistant.sUseTcForOtpDetection = true
         val sbn = createSbn(TEXT_WITH_OTP)
         assistant.mIsLowRamDevice = true
-        doReturn(TextLinks.Builder("").addLink(0, 0, ImmutableMap.of("otp", 1f)).build())
-            .whenKt(mockTc)
-            .generateLinks(any())
         assistant.onNotificationEnqueued(sbn, NotificationChannel("0", "", IMPORTANCE_DEFAULT))
         Thread.sleep(EXECUTOR_AWAIT_TIME)
         verify(mockTc, atLeastOnce()).generateLinks(any())
