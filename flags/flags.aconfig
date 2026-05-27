@@ -2,13 +2,6 @@ package: "com.android.ext.services.flags"
 container: "com.android.ext.services"
 
 flag {
-    name: "text_classifier_for_otp_detection_enabled"
-    namespace: "permissions"
-    description: "Enables text classifier for OTP detection in ExtServices"
-    bug: "388899782"
-}
-
-flag {
     name: "merge_system_adjustments_with_smart_suggestions"
     namespace: "personal_context"
     description: "Enable merging of adjustments from Assistant's NAS implementation"
