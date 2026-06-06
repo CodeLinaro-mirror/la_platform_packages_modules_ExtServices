@@ -39,9 +39,6 @@ public class InlineSuggestionRenderServiceImpl extends InlineSuggestionRenderSer
         return Renderer.getSupportedInlineUiVersionsAsBundle();
     }
 
-    /**
-     * @hide
-     */
     @Nullable
     @Override
     public View onRenderSuggestion(@NonNull InlinePresentation presentation,

@@ -35,7 +35,6 @@ public class AutofillFieldClassificationServiceImpl extends AutofillFieldClassif
 
     @Nullable
     @Override
-    /** @hide */
     public float[][] onCalculateScores(@Nullable List<AutofillValue> actualValues,
             @Nullable List<String> userDataValues, @NonNull List<String> categoryIds,
             @Nullable String defaultAlgorithm, @Nullable Bundle defaultArgs,
@@ -52,7 +51,6 @@ public class AutofillFieldClassificationServiceImpl extends AutofillFieldClassif
                 (HashMap<String, Bundle>) args);
     }
 
-    /** @hide */
     public float[][] calculateScores(@NonNull List<AutofillValue> actualValues,
             @NonNull List<String> userDataValues, @NonNull List<String> categoryIds,
             @Nullable String defaultAlgorithm, @Nullable Bundle defaultArgs,

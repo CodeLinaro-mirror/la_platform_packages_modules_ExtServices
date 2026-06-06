@@ -2,8 +2,15 @@ package: "com.android.ext.services.flags"
 container: "com.android.ext.services"
 
 flag {
-    name: "text_classifier_for_otp_detection_enabled"
+    name: "merge_system_adjustments_with_smart_suggestions"
+    namespace: "personal_context"
+    description: "Enable merging of adjustments from Assistant's NAS implementation"
+    bug: "460432168"
+}
+
+flag {
+    name: "otp_detection_via_tc_static_library_enabled"
     namespace: "permissions"
-    description: "Enables text classifier for OTP detection in ExtServices"
-    bug: "388899782"
+    description: "Enables use of static class in TC for OTP detection in android V"
+    bug: "436316917"
 }

@@ -47,11 +47,14 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
 import androidx.annotation.VisibleForTesting;
+import androidx.core.os.BundleCompat;
 
 import com.android.ext.services.flags.Flags;
 import com.android.modules.utils.build.SdkLevel;
 import com.android.textclassifier.notification.SmartSuggestions;
 import com.android.textclassifier.notification.SmartSuggestionsHelper;
+
+import com.google.common.collect.ImmutableList;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -72,6 +75,20 @@ public class Assistant extends NotificationAssistantService {
 
     // SBN key : entry
     protected ArrayMap<String, NotificationEntry> mLiveNotifications = new ArrayMap<>();
+
+    // SBN key : locally suggested actions
+    protected ArrayMap<String, ImmutableList<Notification.Action>> mLocalContextualActions =
+            new ArrayMap<>();
+    // SBN key : locally suggested replies
+    protected ArrayMap<String, ImmutableList<CharSequence>> mLocalContextualReplies =
+            new ArrayMap<>();
+
+    // SBN key : system suggested actions
+    protected ArrayMap<String, ImmutableList<Notification.Action>> mSystemContextualActions =
+            new ArrayMap<>();
+    // SBN key : system suggested replies
+    protected ArrayMap<String, ImmutableList<CharSequence>> mSystemContextualReplies =
+            new ArrayMap<>();
 
     @VisibleForTesting
     protected boolean mIsWatch;
@@ -102,6 +119,8 @@ public class Assistant extends NotificationAssistantService {
     protected TextClassifier mTc;
 
     protected static boolean sUseTcForOtpDetection;
+    protected static boolean sMergeSystemAdjustmentsWithSmartSuggestions;
+    protected static boolean sUseTcStaticLibForOtpDetection;
 
     private static final int EVENT_NOTIFICATION_ENQUEUED =
             NOTIFICATION_ASSISTANT_EVENT_REPORTED__EVENT_TYPE__NOTIFICATION_ENQUEUED;
@@ -129,7 +148,9 @@ public class Assistant extends NotificationAssistantService {
         mSmsHelper = new SmsHelper(this);
         mSmsHelper.initialize();
         sUseTcForOtpDetection = useTcForOtpDetection();
+        sMergeSystemAdjustmentsWithSmartSuggestions = mergeSystemAdjustmentsWithSmartSuggestions();
         mIsLowRamDevice = getSystemService(ActivityManager.class).isLowRamDevice();
+        sUseTcStaticLibForOtpDetection = useTcStaticLibForOtpDetection();
         mIsWatch = mPm.hasSystemFeature(FEATURE_WATCH);
 
         TextClassificationManager tcm = getSystemService(TextClassificationManager.class);
@@ -168,14 +189,14 @@ public class Assistant extends NotificationAssistantService {
             reportEvent(EVENT_NOTIFICATION_ENQUEUED);
         }
 
-        if (!sUseTcForOtpDetection) {
+        if (!sUseTcForOtpDetection && !sUseTcStaticLibForOtpDetection) {
             return onNotificationEnqueuedLegacy(sbn);
         }
         reportEvent(EVENT_TC_FOR_OTP_DETECTION_ENABLED);
 
         // Ignoring the result of the future
         Future<?> ignored = mMachineLearningExecutor.submit(() -> {
-            final boolean checkForOtp = SdkLevel.isAtLeastB()
+            final boolean checkForOtp = SdkLevel.isAtLeastV()
                     && Objects.equals(sbn.getPackageName(), mSmsHelper.getDefaultSmsPackage())
                     && NotificationOtpDetectionHelper.shouldCheckForOtp(sbn.getNotification());
 
@@ -193,11 +214,17 @@ public class Assistant extends NotificationAssistantService {
             }
 
             SmartSuggestions suggestions = getSmartSuggestion(sbn);
-            adjustNotificationIfNotNull(createNotificationAdjustment(
-                    sbn,
-                    new ArrayList<>(suggestions.getActions()),
-                    new ArrayList<>(suggestions.getReplies()),
-                    null));
+            if (sMergeSystemAdjustmentsWithSmartSuggestions) {
+                mLocalContextualActions.put(sbn.getKey(), suggestions.getActions());
+                mLocalContextualReplies.put(sbn.getKey(), suggestions.getReplies());
+                adjustNotificationIfNotNull(mergeSuggestions(sbn.getKey(), sbn));
+            } else {
+                adjustNotificationIfNotNull(createNotificationAdjustment(
+                        sbn,
+                        new ArrayList<>(suggestions.getActions()),
+                        new ArrayList<>(suggestions.getReplies()),
+                        null));
+            }
         });
 
         return null;
@@ -269,7 +296,8 @@ public class Assistant extends NotificationAssistantService {
 
     @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
     private boolean containsOtp(@NonNull StatusBarNotification sbn) {
-        String suffix = mTc != null && sUseTcForOtpDetection ? "_TcForOtp" : "_RegexWithTc";
+        String suffix = mTc != null && (sUseTcForOtpDetection || sUseTcStaticLibForOtpDetection)
+                ? "_TcForOtp" : "_RegexWithTc";
         Trace.beginSection(TAG + suffix);
         try {
             return NotificationOtpDetectionHelper.containsOtp(
@@ -345,10 +373,83 @@ public class Assistant extends NotificationAssistantService {
             }
 
             mLiveNotifications.remove(sbn.getKey());
+            if (sMergeSystemAdjustmentsWithSmartSuggestions) {
+                mLocalContextualReplies.remove(sbn.getKey());
+                mLocalContextualActions.remove(sbn.getKey());
+                mSystemContextualReplies.remove(sbn.getKey());
+                mSystemContextualActions.remove(sbn.getKey());
+            }
 
         } catch (Throwable e) {
             Log.e(TAG, "Error occurred processing removal of " + sbn.getKey(), e);
         }
+    }
+
+    @Override
+    public void onSystemAdjustmentsReceived(@NonNull List<Adjustment> requestedAdjustments) {
+        if (!sMergeSystemAdjustmentsWithSmartSuggestions) {
+            return;
+        }
+        for (Adjustment requestedAdjustment : requestedAdjustments) {
+            ArrayList<Notification.Action> systemSmartActions = BundleCompat.getParcelableArrayList(
+                    requestedAdjustment.getSignals(),
+                    Adjustment.KEY_CONTEXTUAL_ACTIONS,
+                    Notification.Action.class);
+            ImmutableList<Notification.Action> unwrappedSystemActions = systemSmartActions != null
+                    ? ImmutableList.copyOf(systemSmartActions)
+                    : ImmutableList.of();
+            mSystemContextualActions.put(requestedAdjustment.getKey(), unwrappedSystemActions);
+
+            ArrayList<CharSequence> systemSmartReplies =
+                    requestedAdjustment.getSignals().getCharSequenceArrayList(
+                            Adjustment.KEY_TEXT_REPLIES);
+            ImmutableList<CharSequence> unwrappedSystemReplies = systemSmartReplies != null
+                    ? ImmutableList.copyOf(systemSmartReplies)
+                    : ImmutableList.of();
+            mSystemContextualReplies.put(requestedAdjustment.getKey(), unwrappedSystemReplies);
+
+
+            NotificationEntry notification = mLiveNotifications.get(requestedAdjustment.getKey());
+            if ((mLocalContextualActions.containsKey(requestedAdjustment.getKey())
+                    || mLocalContextualReplies.containsKey(requestedAdjustment.getKey()))
+                    && notification != null) {
+                adjustNotificationIfNotNull(mergeSuggestions(requestedAdjustment.getKey(),
+                        notification.getSbn()));
+            } else {
+                adjustNotificationIfNotNull(requestedAdjustment);
+            }
+        }
+    }
+
+    private Adjustment mergeSuggestions(
+            @NonNull String key,
+            @Nullable StatusBarNotification sbn
+    ) {
+        ImmutableList<Notification.Action> systemSmartActions = mSystemContextualActions.get(key);
+        ImmutableList<CharSequence> systemSmartReplies = mSystemContextualReplies.get(key);
+        ImmutableList<Notification.Action> localSmartActions = mLocalContextualActions.get(key);
+        ImmutableList<CharSequence> localSmartReplies = mLocalContextualReplies.get(key);
+
+        ArrayList<Notification.Action> mergedActions = new ArrayList<>();
+        if (systemSmartActions != null) {
+            mergedActions.addAll(systemSmartActions);
+        }
+        if (localSmartActions != null) {
+            mergedActions.addAll(localSmartActions);
+        }
+
+        ArrayList<CharSequence> mergedReplies = new ArrayList<>();
+        if (systemSmartReplies != null) {
+            mergedReplies.addAll(systemSmartReplies);
+        }
+        if (localSmartReplies != null) {
+            mergedReplies.addAll(localSmartReplies);
+        }
+        return createNotificationAdjustment(
+            sbn,
+            mergedActions,
+            mergedReplies,
+            null);
     }
 
     @Override
@@ -414,6 +515,10 @@ public class Assistant extends NotificationAssistantService {
 
     @Override
     public void onListenerDisconnected() {
+        mSystemContextualReplies.clear();
+        mSystemContextualActions.clear();
+        mLocalContextualActions.clear();
+        mLocalContextualReplies.clear();
     }
 
     private boolean isForCurrentUser(StatusBarNotification sbn) {
@@ -424,8 +529,18 @@ public class Assistant extends NotificationAssistantService {
     protected static boolean useTcForOtpDetection() {
         return SdkLevel.isAtLeastB()
                 && android.permission.flags.Flags.textClassifierChoiceApiEnabled()
-                && android.permission.flags.Flags.enableOtpInTextClassifiers()
-                && Flags.textClassifierForOtpDetectionEnabled();
+                && android.permission.flags.Flags.enableOtpInTextClassifiers();
+    }
+
+    @VisibleForTesting
+    protected static boolean mergeSystemAdjustmentsWithSmartSuggestions() {
+        return SdkLevel.isAtLeastB()
+                && Flags.mergeSystemAdjustmentsWithSmartSuggestions();
+    }
+
+    protected static boolean useTcStaticLibForOtpDetection() {
+        return Build.VERSION.SDK_INT == Build.VERSION_CODES.VANILLA_ICE_CREAM
+                && Flags.otpDetectionViaTcStaticLibraryEnabled();
     }
 
     @VisibleForTesting

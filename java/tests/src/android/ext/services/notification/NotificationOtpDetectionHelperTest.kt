@@ -20,7 +20,6 @@ import android.app.Notification
 import android.app.Notification.CATEGORY_EMAIL
 import android.app.Notification.CATEGORY_MESSAGE
 import android.app.Notification.CATEGORY_SOCIAL
-import android.app.Notification.EXTRA_TEXT
 import android.app.PendingIntent
 import android.app.Person
 import android.content.Context
@@ -42,7 +41,6 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.ArgumentMatchers.any
-import org.mockito.Mockito
 import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
@@ -68,6 +66,7 @@ class NotificationOtpDetectionHelperTest {
     fun enableFlag() {
         assumeTrue(SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM)
         Assistant.sUseTcForOtpDetection = false
+        Assistant.sUseTcStaticLibForOtpDetection = false
         results.clear()
     }
 
@@ -88,6 +87,7 @@ class NotificationOtpDetectionHelperTest {
     @After
     fun reset() {
         Assistant.sUseTcForOtpDetection = Assistant.useTcForOtpDetection()
+        Assistant.sUseTcStaticLibForOtpDetection = Assistant.useTcStaticLibForOtpDetection()
     }
 
     private fun addResult(expected: Boolean, actual: Boolean, failureMessage: String) {
@@ -111,6 +111,23 @@ class NotificationOtpDetectionHelperTest {
     @Test
     fun testContainsOtp_otpDetectedUsingLocalImpl() {
         Assistant.sUseTcForOtpDetection = false
+        Assistant.sUseTcStaticLibForOtpDetection = false
+        val notification = createNotification("Your otp code is 123456")
+        val mockTc: TextClassifier = mock(TextClassifier::class.java)
+        doReturn(TextLinks.Builder("")
+            .addLink(0, 0, ImmutableMap.of("otp", 1f))
+            .build()).whenKt(mockTc).generateLinks(any())
+        doReturn(TextLanguage.Builder().putLocale(ULocale.ENGLISH, 0.9f).build())
+            .whenKt(mockTc).detectLanguage(any())
+        val actual = NotificationOtpDetectionHelper.containsOtp(notification, true, mockTc)
+        verify(mockTc, never()).generateLinks(any())
+        Assert.assertEquals(actual, true);
+    }
+
+    @Test
+    fun testContainsOtp_otpDetectedUsingStaticLib() {
+        Assistant.sUseTcForOtpDetection = false
+        Assistant.sUseTcStaticLibForOtpDetection = true
         val notification = createNotification("Your otp code is 123456")
         val mockTc: TextClassifier = mock(TextClassifier::class.java)
         doReturn(TextLinks.Builder("")
@@ -319,31 +336,5 @@ class NotificationOtpDetectionHelperTest {
         intent.setPackage(context.packageName)
 
         return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_MUTABLE)
-    }
-
-    // Creates a mock TextClassifier that will report back that text provided to it matches the
-    // given language codes (for language requests) and textClassifier entities (for links request)
-    private fun getTestTextClassifier(
-        locale: ULocale?,
-        tcEntities: List<String>? = null
-    ): TextClassifier {
-        val tc = Mockito.mock(TextClassifier::class.java)
-        if (locale != null) {
-            Mockito.doReturn(
-                TextLanguage.Builder().putLocale(locale, 0.9f).build()
-            ).`when`(tc).detectLanguage(any(TextLanguage.Request::class.java))
-        }
-
-        val entityMap = mutableMapOf<String, Float>()
-        // to build the TextLinks, the entity map must have at least one item
-        entityMap[TextClassifier.TYPE_URL] = 0.01f
-        for (entity in tcEntities ?: emptyList()) {
-            entityMap[entity] = 0.9f
-        }
-        Mockito.doReturn(
-            TextLinks.Builder("").addLink(0, 1, entityMap)
-                .build()
-        ).`when`(tc).generateLinks(any(TextLinks.Request::class.java))
-        return tc
     }
 }

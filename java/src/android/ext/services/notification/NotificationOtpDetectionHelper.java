@@ -36,7 +36,6 @@ import android.icu.util.ULocale;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Parcelable;
-import android.permission.flags.Flags;
 import android.view.textclassifier.TextClassifier;
 import android.view.textclassifier.TextLinks;
 
@@ -46,6 +45,7 @@ import androidx.annotation.RequiresApi;
 import androidx.annotation.VisibleForTesting;
 
 import com.android.modules.utils.build.SdkLevel;
+import com.android.textclassifier.OtpDetector;
 
 import com.google.common.collect.ImmutableList;
 
@@ -85,7 +85,7 @@ public class NotificationOtpDetectionHelper {
     private static final int MAX_SENSITIVE_TEXT_LEN = 600;
 
     private static final String TYPE_OTP =
-            SdkLevel.isAtLeastB() && Flags.textClassifierChoiceApiEnabled()
+            SdkLevel.isAtLeastB() && android.permission.flags.Flags.textClassifierChoiceApiEnabled()
                     ? TextClassifier.TYPE_OTP : "otp";
 
     private static final TextClassifier.EntityConfig TC_REQUEST_CONFIG =
@@ -125,6 +125,13 @@ public class NotificationOtpDetectionHelper {
         if (tc != null && Assistant.sUseTcForOtpDetection) {
             for (String field : fields) {
                 if (containsOtpByTextClassifier(field, tc)) {
+                    return true;
+                }
+            }
+        } else if (tc != null && Assistant.sUseTcStaticLibForOtpDetection) {
+            for (String field : fields) {
+                // Note: tc used here is to detect the language only.
+                if (OtpDetector.containsOtp(field, tc)) {
                     return true;
                 }
             }
@@ -227,7 +234,7 @@ public class NotificationOtpDetectionHelper {
             return false;
         }
         // We do not pre-check while using TC for otp detection
-        if (Assistant.sUseTcForOtpDetection) {
+        if (Assistant.sUseTcForOtpDetection || Assistant.sUseTcStaticLibForOtpDetection) {
             return SENSITIVE_NOTIFICATION_CATEGORIES.contains(notification.category)
                     || SENSITIVE_STYLES.stream().anyMatch(s -> isStyle(notification, s))
                     || shouldCheckForOtp(notification.publicVersion);
