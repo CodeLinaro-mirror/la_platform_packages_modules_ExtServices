@@ -30,18 +30,25 @@ license {
     ],
 }
 
-genrule {
-    name: "statslog-extservices-java-gen",
-    tools: ["stats-log-api-gen"],
-    cmd: "$(location stats-log-api-gen) --java $(out) --module extservices --javaPackage android.ext.services --javaClass ExtServicesStatsLog",
-    out: ["android/ext/services/ExtServicesStatsLog.java"],
+java_stats_log_library {
+    name: "statslog-extservices",
+    module_name: "extservices",
+    package_name: "android.ext.services",
+    class_name: "ExtServicesStatsLog",
+    libs: ["framework-statsd.stubs.module_lib"],
+    sdk_version: "module_current",
+    min_sdk_version: "30",
+    apex_available: [
+        "com.android.extservices",
+        "//apex_available:platform",
+        "test_com.android.extservices",
+    ],
 }
 
 android_library {
     name: "ExtServices-core",
     srcs: [
         "java/src/**/*.java",
-        ":statslog-extservices-java-gen",
     ],
 
     sdk_version: "module_current",
@@ -65,6 +72,7 @@ android_library {
         "extservices-mainline-aconfig-java-lib",
         "telephony_flags_core_java_exported_lib",
         "android.permission.flags-aconfig-java-export",
+        "statslog-extservices",
     ],
 
     libs: [
