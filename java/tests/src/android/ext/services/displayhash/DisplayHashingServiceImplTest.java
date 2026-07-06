@@ -32,6 +32,7 @@ import android.view.displayhash.VerifiedDisplayHash;
 import androidx.annotation.NonNull;
 import androidx.test.filters.SdkSuppress;
 
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -44,8 +45,7 @@ public class DisplayHashingServiceImplTest {
 
     private final byte[] mSalt = "SALT".getBytes();
     private final String mHashAlgorithm = "PHASH";
-    private final HardwareBuffer mBuffer = HardwareBuffer.create(10, 10,
-            HardwareBuffer.RGBX_8888, 1, HardwareBuffer.USAGE_CPU_READ_RARELY);
+    private HardwareBuffer mBuffer;
     private final Rect mBounds = new Rect(0, 0, 10, 10);
 
     private SyncDisplayHashResultCallback mDisplayHashResultCallback;
@@ -55,6 +55,15 @@ public class DisplayHashingServiceImplTest {
         mService.onCreate();
         mService.setImageHashManager(new MockImageHashManager());
         mDisplayHashResultCallback = new SyncDisplayHashResultCallback();
+        mBuffer = HardwareBuffer.create(10, 10,
+                HardwareBuffer.RGBX_8888, 1, HardwareBuffer.USAGE_CPU_READ_RARELY);
+    }
+
+    @After
+    public void tearDown() {
+        if (mBuffer != null) {
+            mBuffer.close();
+        }
     }
 
     @Test
