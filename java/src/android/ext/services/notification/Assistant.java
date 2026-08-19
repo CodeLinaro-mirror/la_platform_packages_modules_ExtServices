@@ -528,8 +528,7 @@ public class Assistant extends NotificationAssistantService {
     @VisibleForTesting
     protected static boolean useTcForOtpDetection() {
         return SdkLevel.isAtLeastB()
-                && android.permission.flags.Flags.textClassifierChoiceApiEnabled()
-                && android.permission.flags.Flags.enableOtpInTextClassifiers();
+                && android.permission.flags.Flags.textClassifierChoiceApiEnabled();
     }
 
     @VisibleForTesting
