@@ -18,7 +18,7 @@
     xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <string name="notification_assistant" msgid="9160940242838910547">"‏התראות מותאמות ל-Android"</string>
   <string-array name="english_otp_context_words">
-    <item msgid="7615778208475066419">"קוד אימות"</item>
+    <item msgid="7615778208475066419">"קוד סודי"</item>
     <item msgid="7174505163902448507">"סיסמה"</item>
     <item msgid="3917837442156595568">"קוד גישה"</item>
     <item msgid="6971032950332150936">"אימות דו-שלבי"</item>
@@ -42,6 +42,6 @@
     <item msgid="1775341814323929840">"הרשאה"</item>
     <item msgid="4159587727958533896">"הרשאה"</item>
     <item msgid="7199374258785307822">"מספר תעודת זהות אישי"</item>
-    <item msgid="3860872742161492043">"קוד אימות"</item>
+    <item msgid="3860872742161492043">"קוד סודי"</item>
   </string-array>
 </resources>
